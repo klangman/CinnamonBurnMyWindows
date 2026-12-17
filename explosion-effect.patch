@@ -1,0 +1,891 @@
+diff --git a/CinnamonBurnMyWindows@klangman/6.2/extension.js b/CinnamonBurnMyWindows@klangman/6.2/extension.js
+index 3b3142a..9cb95dd 100644
+--- a/CinnamonBurnMyWindows@klangman/6.2/extension.js
++++ b/CinnamonBurnMyWindows@klangman/6.2/extension.js
+@@ -23,6 +23,7 @@ const AuraGlow = require('./effects/AuraGlow.js');
+ const Doom = require('./effects/Doom.js');
+ const EnergizeA = require('./effects/EnergizeA.js');
+ const EnergizeB = require('./effects/EnergizeB.js');
++const Explosion = require('./effects/Explosion.js');
+ const Fire = require('./effects/Fire.js');
+ const Focus = require('./effects/Focus.js');
+ const Glide = require('./effects/Glide.js');
+@@ -67,7 +68,7 @@ const SHARED_MODULES = {
+   ShouldAnimateManager: ShouldAnimateManager,
+ };
+ for (const mod of [ShaderFactoryModule, RaiseEffect, AperturePanels, Apparition,
+-                   AuraGlow, Doom, EnergizeA, EnergizeB, Fire, Focus, Glide, Glitch,
++                   AuraGlow, Doom, EnergizeA, EnergizeB, Explosion, Fire, Focus, Glide, Glitch,
+                    Hexagon, Incinerate, MagicLamp, Materialize, Morph, Mushroom,
+                    Pixelate, PixelWheel, PixelWipe, Portal, RGBWarp, Shredder,
+                    TeamRocket, TVEffect, TVGlitch, VenetianBlinds, Wisps, Wormhole]) {
+@@ -98,6 +99,7 @@ const Effect = {
+   Doom:        {idx: 2,  name: "Doom"},
+   EnergizeA:   {idx: 3,  name: "Energize A"},
+   EnergizeB:   {idx: 4,  name: "Energize B"},
++  Explosion:   {idx: 33, name: "Explosion"},
+   Fire:        {idx: 5,  name: "Fire"},
+   Focus:       {idx: 21, name: "Focus"},
+   Glide:       {idx: 6,  name: "Glide"},
+@@ -264,6 +266,7 @@ class BurnMyWindows {
+          new Materialize.Effect(),
+          new Shredder.Effect(),
+          new VenetianBlinds.Effect(),
++         new Explosion.Effect(),
+       ];
+ 
+       // We will use extensionThis to refer to the extension inside the patched methods.
+diff --git a/CinnamonBurnMyWindows@klangman/6.2/settings-schema.json b/CinnamonBurnMyWindows@klangman/6.2/settings-schema.json
+index 0952b32..6c9f0bb 100644
+--- a/CinnamonBurnMyWindows@klangman/6.2/settings-schema.json
++++ b/CinnamonBurnMyWindows@klangman/6.2/settings-schema.json
+@@ -60,6 +60,7 @@
+                 "doom-horizontal-scale", "doom-vertical-scale", "doom-pixel-size", "doom-animation-time", "doom-open-sound", "doom-close-sound", "doom-reset",
+                 "energize-a-scale", "energize-a-color", "energize-a-animation-time", "energize-a-open-sound", "energize-a-close-sound", "energize-a-reset",
+                 "energize-b-scale", "energize-b-color", "energize-b-animation-time", "energize-b-open-sound", "energize-b-close-sound", "energize-b-reset",
++                "explosion-piece-size", "explosion-blast-force", "explosion-randomness", "explosion-spin", "explosion-lift", "explosion-fireball", "explosion-animation-time", "explosion-open-sound", "explosion-close-sound", "explosion-reset",
+                 "fire-presets", "fire-custom-scale", "fire-custom-movement-speed", "fire-colors", "fire-3d-noise", "fire-random-color", "fire-animation-time", "fire-open-sound", "fire-close-sound", "fire-reset",
+                 "focus-blur-amount", "focus-blur-quality", "focus-animation-time", "focus-open-sound", "focus-close-sound", "focus-reset",
+                 "glide-scale", "glide-squish", "glide-tilt", "glide-shift", "glide-animation-time", "glide-open-sound", "glide-close-sound", "glide-reset",
+@@ -1038,6 +1039,118 @@
+   },
+ 
+ 
++  "explosion-piece-size": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Average Piece Size (px)",
++     "min" : 20,
++     "max" : 200,
++     "step" : 1,
++     "dependency" : "effect-selector=33",
++     "tooltip" : "The average size of the pieces the window is torn into. The pieces vary in size around this value.",
++     "default": 60
++  },
++
++  "explosion-blast-force": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Blast Force",
++     "min" : 0.2,
++     "max" : 2.0,
++     "step" : 0.05,
++     "dependency" : "effect-selector=33",
++     "tooltip" : "How far the pieces fly. Pieces in the middle fly towards you, pieces further out fly outwards.",
++     "default": 1.0
++  },
++
++  "explosion-randomness": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Randomness",
++     "min" : 0.0,
++     "max" : 1.0,
++     "step" : 0.05,
++     "dependency" : "effect-selector=33",
++     "tooltip" : "How much the direction, speed and distance of the pieces vary.",
++     "default": 0.6
++  },
++
++  "explosion-spin": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Spin",
++     "min" : 0.0,
++     "max" : 2.0,
++     "step" : 0.05,
++     "dependency" : "effect-selector=33",
++     "tooltip" : "How much the pieces spin and tumble as they fly.",
++     "default": 1.0
++  },
++
++  "explosion-lift": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Centre Lift",
++     "min" : 0.0,
++     "max" : 1.0,
++     "step" : 0.05,
++     "dependency" : "effect-selector=33",
++     "tooltip" : "How strongly the middle of the window is blown towards you. The pieces there grow up to 5 times their size.",
++     "default": 0.7
++  },
++
++  "explosion-fireball": {
++     "type" : "switch",
++     "description": "Fireball",
++     "tooltip": "Show the glow of the blast behind the window through the gaps between the pieces.",
++     "dependency" : "effect-selector=33",
++     "default": true
++  },
++
++  "explosion-animation-time": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Effect Duration (ms)",
++     "min" : 100,
++     "max" : 3000,
++     "step" : 10,
++     "dependency" : "effect-selector=33",
++     "default": 1000
++  },
++
++  "explosion-reset" : {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "ResetToDefault",
++     "description" : "Reset to default",
++     "dependency" : "effect-selector=33",
++     "keys" : ["explosion-piece-size", "explosion-blast-force", "explosion-randomness", "explosion-spin", "explosion-lift", "explosion-fireball", "explosion-animation-time"]
++  },
++
++  "explosion-open-sound" : {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "ClearableSoundFileChooser",
++     "description" : "Sound on window appear events",
++     "dependency" : "effect-selector=33 & enable-sound=true",
++     "default" : ""
++  },
++
++  "explosion-close-sound" : {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "ClearableSoundFileChooser",
++     "description" : "Sound on window disappear events",
++     "dependency" : "effect-selector=33 & enable-sound=true",
++     "default" : ""
++  },
++
+   "fire-presets": {
+     "type": "combobox",
+     "default": 0,
+diff --git a/CinnamonBurnMyWindows@klangman/6.7.6/extension.js b/CinnamonBurnMyWindows@klangman/6.7.6/extension.js
+index 608de01..1b89fb2 100644
+--- a/CinnamonBurnMyWindows@klangman/6.7.6/extension.js
++++ b/CinnamonBurnMyWindows@klangman/6.7.6/extension.js
+@@ -24,6 +24,7 @@ const BrokenGlass = Me.imports.effects.BrokenGlass;
+ const Doom = Me.imports.effects.Doom;
+ const EnergizeA = Me.imports.effects.EnergizeA;
+ const EnergizeB = Me.imports.effects.EnergizeB;
++const Explosion = Me.imports.effects.Explosion;
+ const Fire = Me.imports.effects.Fire;
+ const Focus = Me.imports.effects.Focus;
+ const Glide = Me.imports.effects.Glide;
+@@ -68,7 +69,7 @@ const SHARED_MODULES = {
+   ShouldAnimateManager: ShouldAnimateManager,
+ };
+ for (const mod of [ShaderFactoryModule, RaiseEffect, AperturePanels, Apparition,
+-                   AuraGlow, BrokenGlass, Doom, EnergizeA, EnergizeB, Fire, Focus,
++                   AuraGlow, BrokenGlass, Doom, EnergizeA, EnergizeB, Explosion, Fire, Focus,
+                    Glide, Glitch, Hexagon, Incinerate, MagicLamp, Materialize, Morph,
+                    Matrix, Mushroom, PaintBrush, Pixelate, PixelWheel, PixelWipe,
+                    Portal, RGBWarp, Shredder, SnapOfDisintegration, TeamRocket,
+@@ -100,6 +101,7 @@ const Effect = {
+   Doom:        {idx: 2,  name: "Doom"},
+   EnergizeA:   {idx: 3,  name: "Energize A"},
+   EnergizeB:   {idx: 4,  name: "Energize B"},
++  Explosion:   {idx: 33, name: "Explosion"},
+   Fire:        {idx: 5,  name: "Fire"},
+   Focus:       {idx: 21, name: "Focus"},
+   Glide:       {idx: 6,  name: "Glide"},
+@@ -266,6 +268,7 @@ class BurnMyWindows {
+          new Materialize.Effect(),
+          new Shredder.Effect(),
+          new VenetianBlinds.Effect(),
++         new Explosion.Effect(),
+       ];
+ 
+       // We will use extensionThis to refer to the extension inside the patched methods.
+diff --git a/CinnamonBurnMyWindows@klangman/6.7.6/settings-schema.json b/CinnamonBurnMyWindows@klangman/6.7.6/settings-schema.json
+index db46c02..2faa438 100644
+--- a/CinnamonBurnMyWindows@klangman/6.7.6/settings-schema.json
++++ b/CinnamonBurnMyWindows@klangman/6.7.6/settings-schema.json
+@@ -61,6 +61,7 @@
+                 "doom-horizontal-scale", "doom-vertical-scale", "doom-pixel-size", "doom-animation-time", "doom-open-sound", "doom-close-sound", "doom-reset",
+                 "energize-a-scale", "energize-a-color", "energize-a-animation-time", "energize-a-open-sound", "energize-a-close-sound", "energize-a-reset",
+                 "energize-b-scale", "energize-b-color", "energize-b-animation-time", "energize-b-open-sound", "energize-b-close-sound", "energize-b-reset",
++                "explosion-piece-size", "explosion-blast-force", "explosion-randomness", "explosion-spin", "explosion-lift", "explosion-fireball", "explosion-animation-time", "explosion-open-sound", "explosion-close-sound", "explosion-reset",
+                 "fire-presets", "fire-custom-scale", "fire-custom-movement-speed", "fire-colors", "fire-3d-noise", "fire-random-color", "fire-animation-time", "fire-open-sound", "fire-close-sound", "fire-reset",
+                 "focus-blur-amount", "focus-blur-quality", "focus-animation-time", "focus-open-sound", "focus-close-sound", "focus-reset",
+                 "glide-scale", "glide-squish", "glide-tilt", "glide-shift", "glide-animation-time", "glide-open-sound", "glide-close-sound", "glide-reset",
+@@ -1117,6 +1118,118 @@
+   },
+ 
+ 
++  "explosion-piece-size": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Average Piece Size (px)",
++     "min" : 20,
++     "max" : 200,
++     "step" : 1,
++     "dependency" : "effect-selector=33",
++     "tooltip" : "The average size of the pieces the window is torn into. The pieces vary in size around this value.",
++     "default": 60
++  },
++
++  "explosion-blast-force": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Blast Force",
++     "min" : 0.2,
++     "max" : 2.0,
++     "step" : 0.05,
++     "dependency" : "effect-selector=33",
++     "tooltip" : "How far the pieces fly. Pieces in the middle fly towards you, pieces further out fly outwards.",
++     "default": 1.0
++  },
++
++  "explosion-randomness": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Randomness",
++     "min" : 0.0,
++     "max" : 1.0,
++     "step" : 0.05,
++     "dependency" : "effect-selector=33",
++     "tooltip" : "How much the direction, speed and distance of the pieces vary.",
++     "default": 0.6
++  },
++
++  "explosion-spin": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Spin",
++     "min" : 0.0,
++     "max" : 2.0,
++     "step" : 0.05,
++     "dependency" : "effect-selector=33",
++     "tooltip" : "How much the pieces spin and tumble as they fly.",
++     "default": 1.0
++  },
++
++  "explosion-lift": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Centre Lift",
++     "min" : 0.0,
++     "max" : 1.0,
++     "step" : 0.05,
++     "dependency" : "effect-selector=33",
++     "tooltip" : "How strongly the middle of the window is blown towards you. The pieces there grow up to 5 times their size.",
++     "default": 0.7
++  },
++
++  "explosion-fireball": {
++     "type" : "switch",
++     "description": "Fireball",
++     "tooltip": "Show the glow of the blast behind the window through the gaps between the pieces.",
++     "dependency" : "effect-selector=33",
++     "default": true
++  },
++
++  "explosion-animation-time": {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "CompactScale",
++     "description" : "Effect Duration (ms)",
++     "min" : 100,
++     "max" : 3000,
++     "step" : 10,
++     "dependency" : "effect-selector=33",
++     "default": 1000
++  },
++
++  "explosion-reset" : {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "ResetToDefault",
++     "description" : "Reset to default",
++     "dependency" : "effect-selector=33",
++     "keys" : ["explosion-piece-size", "explosion-blast-force", "explosion-randomness", "explosion-spin", "explosion-lift", "explosion-fireball", "explosion-animation-time"]
++  },
++
++  "explosion-open-sound" : {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "ClearableSoundFileChooser",
++     "description" : "Sound on window appear events",
++     "dependency" : "effect-selector=33 & enable-sound=true",
++     "default" : ""
++  },
++
++  "explosion-close-sound" : {
++     "type" : "custom",
++     "file" : "CustomWidgets.py",
++     "widget" : "ClearableSoundFileChooser",
++     "description" : "Sound on window disappear events",
++     "dependency" : "effect-selector=33 & enable-sound=true",
++     "default" : ""
++  },
++
+   "fire-presets": {
+     "type": "combobox",
+     "default": 0,
+diff --git a/CinnamonBurnMyWindows@klangman/effects/Explosion.js b/CinnamonBurnMyWindows@klangman/effects/Explosion.js
+new file mode 100644
+index 0000000..386795b
+--- /dev/null
++++ b/CinnamonBurnMyWindows@klangman/effects/Explosion.js
+@@ -0,0 +1,180 @@
++//////////////////////////////////////////////////////////////////////////////////////////
++//          )                                                   (                       //
++//       ( /(   (  (               )    (       (  (  (         )\ )    (  (            //
++//       )\()) ))\ )(   (         (     )\ )    )\))( )\  (    (()/( (  )\))(  (        //
++//      ((_)\ /((_|()\  )\ )      )\  '(()/(   ((_)()((_) )\ )  ((_)))\((_)()\ )\       //
++//      | |(_|_))( ((_)_(_/(    _((_))  )(_))  _(()((_|_)_(_/(  _| |((_)(()((_|(_)      //
++//      | '_ \ || | '_| ' \))  | '  \()| || |  \ V  V / | ' \)) _` / _ \ V  V (_-<      //
++//      |_.__/\_,_|_| |_||_|   |_|_|_|  \_, |   \_/\_/|_|_||_|\__,_\___/\_/\_//__/      //
++//                                 |__/                                                 //
++//////////////////////////////////////////////////////////////////////////////////////////
++
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++'use strict';
++
++// We import some modules only in the Shell process as they are not available in the
++// preferences process. They are used only in the creator function of the ShaderFactory
++// which is only called within GNOME Shell's process.
++// The modules this file needs are handed in by extension.js through setModules(): the
++// file is shared by the Cinnamon 6.2 code (old module loader) and the 6.7.6+ code
++// (native importer), so it doesn't import them itself.
++let ShaderFactory = null;
++function setModules(modules) {
++  ({ShaderFactory} = modules);
++}
++
++const Gettext = imports.gettext;
++const GLib = imports.gi.GLib;
++const UUID = "CinnamonBurnMyWindows@klangman";
++
++Gettext.bindtextdomain(UUID, GLib.get_user_data_dir() + "/locale");
++
++function _(text) {
++  let locText = Gettext.dgettext(UUID, text);
++  if (locText == text) {
++    locText = window._(text);
++  }
++  return locText;
++}
++
++//////////////////////////////////////////////////////////////////////////////////////////
++// A blast goes off behind the window and rips it into torn pieces of random size. The  //
++// pieces in the middle are blown towards the viewer, the ones further out are blown    //
++// outwards (up, down, left and right) into a rounded cloud, with some randomness.      //
++// The pieces spin and tumble and fade out near the end. When a window opens, the same  //
++// happens in reverse: the pieces fly in and assemble the window.                       //
++// Everything happens in resources/shaders/explosion.frag; see the explanation there.   //
++//////////////////////////////////////////////////////////////////////////////////////////
++
++// How much bigger than the window the canvas is (x and y), so the pieces can fly beyond the
++// window. This mirrors the reach of the blast map in explosion.frag (blastMap(): outward
++// push, lift and the randomness), with some margin. Only the on-screen part of the canvas is
++// actually built (see USE_UNSCALED_CANVAS in extension.js), so a big canvas is cheap.
++function actorScale(settings, actor) {
++  if (!actor || actor.width <= 0 || actor.height <= 0) return {x: 3.0, y: 3.0};
++  const force  = settings.getValue('explosion-blast-force');
++  const lift   = 1.2 + 3.8 * settings.getValue('explosion-lift');  // maxLiftScale()
++  const beta   = Math.min(0.65, (lift - 1.0) * 0.25);               // liftBeta()
++  const reach  = Math.pow(lift, beta) * (1.0 + 1.91 * force / Math.pow(lift, beta));
++  let fw = actor.width, fh = actor.height;
++  if (actor.meta_window) {
++    const f = actor.meta_window.get_frame_rect();
++    fw = f.width;
++    fh = f.height;
++  }
++  const radius = 0.5 * Math.hypot(fw, fh);
++  const extra  = 2.0 * settings.getValue('explosion-piece-size');
++  const halfPx = reach * radius + extra;
++  return {x: Math.min(10.0, Math.max(1.0, 2.0 * halfPx / actor.width)),
++          y: Math.min(10.0, Math.max(1.0, 2.0 * halfPx / actor.height))};
++}
++
++// The effect class can be used to get some metadata (like the effect's name or supported
++// GNOME Shell versions), to initialize the respective page of the settings dialog, as
++// well as to create the actual shader for the effect.
++var Effect = class Effect {
++
++  // The constructor creates a ShaderFactory which will be used by extension.js to create
++  // shader instances for this effect. The shaders will be automagically created using the
++  // GLSL file in resources/shaders/<nick>.frag. The callback will be called for each
++  // newly created shader instance.
++  constructor() {
++    this.shaderFactory = new ShaderFactory(Effect.getNick(), (shader) => {
++      // Store uniform locations of newly created shaders.
++      shader._uSeed        = shader.get_uniform_location('uSeed');
++      shader._uPieceSize   = shader.get_uniform_location('uPieceSize');
++      shader._uBlastForce  = shader.get_uniform_location('uBlastForce');
++      shader._uRandomness  = shader.get_uniform_location('uRandomness');
++      shader._uSpin        = shader.get_uniform_location('uSpin');
++      shader._uLift        = shader.get_uniform_location('uLift');
++      shader._uFireball    = shader.get_uniform_location('uFireball');
++      shader._uActorScale  = shader.get_uniform_location('uActorScale');
++      shader._uContentRect = shader.get_uniform_location('uContentRect');
++
++      // And update all uniforms at the start of each animation.
++      shader.connect('begin-animation', (shader, settings, forOpening, testMode, actor) => {
++        // Where the visible window (its frame, without the shadow around it) is inside the
++        // window actor, in 0..1 window coordinates. The pieces are cut from the frame only;
++        // the shadow just fades away.
++        let rect = [0, 0, 1, 1];
++        const mw = actor.meta_window;
++        if (mw && actor.width > 0 && actor.height > 0) {
++          const f = mw.get_frame_rect();
++          const x = Math.max(0, f.x - actor.x);
++          const y = Math.max(0, f.y - actor.y);
++          const w = Math.min(f.width,  actor.width  - x);
++          const h = Math.min(f.height, actor.height - y);
++          if (w > 0 && h > 0) {
++            rect = [x / actor.width, y / actor.height, w / actor.width, h / actor.height];
++          }
++        }
++
++        // clang-format off
++        shader.set_uniform_float(shader._uSeed,        2, [testMode ? 0 : Math.random(), testMode ? 0 : Math.random()]);
++        shader.set_uniform_float(shader._uPieceSize,   1, [settings.getValue('explosion-piece-size')]);
++        shader.set_uniform_float(shader._uBlastForce,  1, [settings.getValue('explosion-blast-force')]);
++        shader.set_uniform_float(shader._uRandomness,  1, [settings.getValue('explosion-randomness')]);
++        shader.set_uniform_float(shader._uSpin,        1, [settings.getValue('explosion-spin')]);
++        shader.set_uniform_float(shader._uFireball,    1, [settings.getValue('explosion-fireball') ? 1 : 0]);
++        shader.set_uniform_float(shader._uLift,        1, [settings.getValue('explosion-lift')]);
++        const scale = actorScale(settings, actor);
++        shader.set_uniform_float(shader._uActorScale,  2, [scale.x, scale.y]);
++        shader.set_uniform_float(shader._uContentRect, 4, rect);
++        // clang-format on
++      });
++    });
++  }
++
++  // ---------------------------------------------------------------------------- metadata
++
++  // The effect is available on all GNOME Shell versions supported by this extension.
++  static getMinShellVersion() {
++    return [3, 36];
++  }
++
++  // This will be called in various places where a unique identifier for this effect is
++  // required. It should match the prefix of the settings keys which store whether the
++  // effect is enabled currently (e.g. '*-close-effect'), and its animation time
++  // (e.g. '*-animation-time').
++  static getNick() {
++    return 'explosion';
++  }
++
++  // This will be shown in the sidebar of the preferences dialog as well as in the
++  // drop-down menus where the user can choose the effect.
++  static getLabel() {
++    return _('Explosion');
++  }
++
++  // -------------------------------------------------------------------- API for prefs.js
++
++  // This is called by the preferences dialog whenever a new effect profile is loaded. It
++  // binds all user interface elements to the respective settings keys of the profile.
++  static bindPreferences(dialog) {
++    dialog.bindAdjustment('explosion-animation-time');
++    dialog.bindAdjustment('explosion-piece-size');
++    dialog.bindAdjustment('explosion-blast-force');
++    dialog.bindAdjustment('explosion-randomness');
++    dialog.bindAdjustment('explosion-spin');
++    dialog.bindAdjustment('explosion-lift');
++    dialog.bindSwitch('explosion-fireball');
++  }
++
++  // ---------------------------------------------------------------- API for extension.js
++
++  // The pieces fly beyond the window, so the effect needs a bigger canvas. Must match the
++  // uActorScale uniform set above.
++  static getActorScale(settings, forOpening, actor) {
++    return actorScale(settings, actor);
++  }
++
++  // The getSFX() is called from extension.js to get the sound effect file for this effect
++  static getSFX(settings, forOpening) {
++     if (forOpening) {
++        return settings.getValue("explosion-open-sound");
++     } else {
++        return settings.getValue("explosion-close-sound");
++     }
++  }
++}
+diff --git a/CinnamonBurnMyWindows@klangman/resources/shaders/explosion.frag b/CinnamonBurnMyWindows@klangman/resources/shaders/explosion.frag
+new file mode 100644
+index 0000000..96ccae7
+--- /dev/null
++++ b/CinnamonBurnMyWindows@klangman/resources/shaders/explosion.frag
+@@ -0,0 +1,363 @@
++//////////////////////////////////////////////////////////////////////////////////////////
++//          )                                                   (                       //
++//       ( /(   (  (               )    (       (  (  (         )\ )    (  (            //
++//       )\()) ))\ )(   (         (     )\ )    )\))( )\  (    (()/( (  )\))(  (        //
++//      ((_)\ /((_|()\  )\ )      )\  '(()/(   ((_)()((_) )\ )  ((_)))\((_)()\ )\       //
++//      | |(_|_))( ((_)_(_/(    _((_))  )(_))  _(()((_|_)_(_/(  _| |((_)(()((_|(_)      //
++//      | '_ \ || | '_| ' \))  | '  \()| || |  \ V  V / | ' \)) _` / _ \ V  V (_-<      //
++//      |_.__/\_,_|_| |_||_|   |_|_|_|  \_, |   \_/\_/|_|_||_|\__,_\___/\_/\_//__/      //
++//                                 |__/                                                 //
++//////////////////////////////////////////////////////////////////////////////////////////
++
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++// The content from common.glsl is automatically prepended to each shader effect.
++
++//////////////////////////////////////////////////////////////////////////////////////////
++// Explosion: a blast goes off behind the window and rips it into pieces.               //
++//                                                                                      //
++// The pieces: the window is cut by a grid of torn (jagged) lines into cells of about   //
++// 1.6 x the average piece size; each cell is then randomly kept whole or split into 2  //
++// or 4 pieces, so the pieces come in random sizes around the average.                  //
++//                                                                                      //
++// The motion: each piece is pushed away from the window's centre. Pieces near the      //
++// centre are mostly pushed towards the viewer (they grow, seen in perspective), pieces //
++// further out are pushed outwards (up, down, left and right) more and more, into a     //
++// rounded cloud rather than a scaled-up copy of the window's rectangle. On top of      //
++// that every piece spins in the window's plane and tumbles in 3D, and the direction    //
++// and speed are randomised.                                                            //
++//                                                                                      //
++// How a fragment finds its piece: the whole debris field moves along a smooth,         //
++// invertible "blast map" M (radial push + perspective + a gentle, low-frequency        //
++// random swirl). For a fragment p we invert M (a few Newton steps) to get the place in //
++// the window where the debris over p came from, and then only test the pieces of the   //
++// 3x3 grid cells around that place. Each piece's own randomness (position jitter, spin,//
++// tumble, depth) is kept small enough in window space to stay inside that 3x3 search.  //
++// Where pieces overlap, the one closest to the viewer wins.                            //
++//////////////////////////////////////////////////////////////////////////////////////////
++
++uniform vec2  uSeed;         // random per animation, picks the pieces' shapes and motion
++uniform float uPieceSize;    // average piece size in pixels
++uniform float uBlastForce;   // how far the pieces fly (0.2 .. 2)
++uniform float uRandomness;   // how much the pieces' directions and speeds vary (0 .. 1)
++uniform float uSpin;         // how much the pieces spin and tumble (0 .. 2)
++uniform float uFireball;     // 1: glowing blast behind the window at the start, 0: none
++uniform float uLift;         // how much the centre is blown towards the viewer (0 .. 1)
++uniform vec2  uActorScale;   // the canvas is this many times the window size, see Explosion.js
++uniform vec4  uContentRect;  // the visible window (no shadow) in window coords: x, y, w, h
++
++// Tunables.
++const float CELL_FACTOR  = 1.6;   // grid cell size / average piece size (see above)
++const float TEAR         = 0.11;  // amplitude of the torn cell edges, in cells
++const float JITTER       = 0.22;  // per-piece position randomness, in cells (keep <= 0.25)
++const float SWIRL        = 0.25;  // max angle (rad) of the smooth random swirl (keep <= 0.3)
++const float SPEED_VAR    = 0.25;  // speed variation of the smooth random field (keep <= 0.3)
++const float CORE_PUSH    = 0.35;  // outward push at the very centre (relative to the edges)
++const float ROUNDNESS    = 0.7;   // 0: the debris keeps the window's shape, 1: rounder cloud
++const float FADE_START   = 0.55;  // when the pieces begin to fade out (progress) ...
++const float FADE_SPREAD  = 0.25;  // ... plus a random delay of up to this much per piece
++const float PI           = 3.14159265359;
++
++// -------------------------------------------------------------------------------- noise
++
++// A hash without sin() (Dave Hoskins), stable for the small cell indices we use.
++float explHash12(vec2 p) {
++  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
++  p3 += dot(p3, p3.yzx + 33.33);
++  return fract((p3.x + p3.y) * p3.z);
++}
++
++vec4 explHash42(vec2 p) {
++  vec4 p4 = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
++  p4 += dot(p4, p4.wzxy + 33.33);
++  return fract((p4.xxyz + p4.yzzw) * p4.zywx);
++}
++
++// Smooth 1D value noise in [-1, 1], "line" selects an independent noise per grid line.
++float noise1(float x, float line) {
++  float i = floor(x);
++  float f = fract(x);
++  f       = f * f * (3.0 - 2.0 * f);
++  return mix(explHash12(vec2(i, line)), explHash12(vec2(i + 1.0, line)), f) * 2.0 - 1.0;
++}
++
++// The offset of a torn grid line at position t along it (all in cells): a coarse wobble
++// plus fine ragged fibres.
++float tear(float t, float line) {
++  return TEAR * (0.75 * noise1(t * 2.0, line) + 0.25 * noise1(t * 9.0, line + 57.0));
++}
++
++// --------------------------------------------------------------------- the pieces' layout
++
++// Grid lines: vertical line k lies at x = k + tear(y, k), horizontal line k at
++// y = k + tear(x, k) (in cells). The line indices are offset per orientation and seed.
++float vLine(float k, float y) { return k + tear(y, k * 1.37 + uSeed.x * 97.0); }
++float hLine(float k, float x) { return k + tear(x, k * 2.11 + uSeed.y * 89.0 + 500.0); }
++
++// The cell (in cells) which contains the point q.
++vec2 cellOf(vec2 q) {
++  vec2 c = floor(q);
++  if (q.x < vLine(c.x, q.y)) {
++    c.x -= 1.0;
++  } else if (q.x >= vLine(c.x + 1.0, q.y)) {
++    c.x += 1.0;
++  }
++  if (q.y < hLine(c.y, q.x)) {
++    c.y -= 1.0;
++  } else if (q.y >= hLine(c.y + 1.0, q.x)) {
++    c.y += 1.0;
++  }
++  return c;
++}
++
++// How a cell is split: x = number of columns (1 or 2), y = number of rows (1 or 2),
++// zw = where the split lines are (fraction of the cell).
++vec4 cellSplit(vec2 cell) {
++  vec4 h = explHash42(cell + uSeed * 131.0);
++  vec2 n = vec2(1.0);
++  if (h.x < 0.25) {
++    n = vec2(1.0, 1.0);  // whole
++  } else if (h.x < 0.5) {
++    n = vec2(2.0, 1.0);  // split left / right
++  } else if (h.x < 0.75) {
++    n = vec2(1.0, 2.0);  // split top / bottom
++  } else {
++    n = vec2(2.0, 2.0);  // four pieces
++  }
++  return vec4(n, 0.3 + 0.4 * h.yz);
++}
++
++// The sub piece (0..3) of the cell that contains q. The split lines are torn too.
++float subPieceOf(vec2 q, vec2 cell, vec4 split) {
++  vec2 f   = q - cell;
++  float sx = split.z + 0.6 * tear(q.y, cell.x * 3.1 + cell.y * 7.7 + 900.0);
++  float sy = split.w + 0.6 * tear(q.x, cell.x * 5.3 + cell.y * 1.9 + 1300.0);
++  float s  = 0.0;
++  if (split.x > 1.5 && f.x >= sx) s += 1.0;
++  if (split.y > 1.5 && f.y >= sy) s += 2.0;
++  return s;
++}
++
++// The (untorn) rectangle of sub piece s, relative to its cell: x, y, w, h. Also returns
++// whether the cell has such a sub piece.
++bool subRect(vec4 split, float s, out vec4 rect) {
++  float col = mod(s, 2.0);
++  float row = floor(s / 2.0);
++  if (col > split.x - 0.5 || row > split.y - 0.5) return false;
++  float x0 = split.x > 1.5 ? (col < 0.5 ? 0.0 : split.z) : 0.0;
++  float x1 = split.x > 1.5 ? (col < 0.5 ? split.z : 1.0) : 1.0;
++  float y0 = split.y > 1.5 ? (row < 0.5 ? 0.0 : split.w) : 0.0;
++  float y1 = split.y > 1.5 ? (row < 0.5 ? split.w : 1.0) : 1.0;
++  rect     = vec4(x0, y0, x1 - x0, y1 - y0);
++  return true;
++}
++
++// ---------------------------------------------------------------------- the blast motion
++
++// Everything here works in "blast space": relative to the window's centre, in units of
++// half the window's diagonal (so the corners are at distance 1).
++
++// Half the visible window's size in blast space (set in main()).
++vec2 gHalf = vec2(0.7);
++
++// Ease-out: the blast accelerates the pieces instantly, then they slow down.
++float blastTime(float t) { return 1.0 - pow(1.0 - t, 2.6); }
++
++// How much the pieces at the very centre grow at the end, as they fly towards the viewer
++// (Centre Lift setting). Checked for folding up to 5, see liftBeta().
++float maxLiftScale() { return 1.2 + 3.8 * uLift; }
++
++// Positions are scaled by P^(1-beta) * Pmax^beta instead of the pieces' own perspective scale
++// P: the pieces around a rising centre piece must spread at least as fast as it grows, or the
++// field folds over itself and pieces get lost. beta grows with the lift.
++float liftBeta() { return min(0.65, (maxLiftScale() - 1.0) * 0.25); }
++
++// The perspective scale of the debris from u (bigger = closer to the viewer): large in the
++// middle, falling to 1 towards the edges.
++float liftScale(vec2 u, float tau) {
++  return 1.0 + (maxLiftScale() - 1.0) * tau * exp(-1.5 * dot(u, u));
++}
++
++// The smooth random field: a gentle swirl angle and a speed factor, both low-frequency
++// so that neighbouring pieces fly similarly and the blast map stays invertible.
++vec2 randomField(vec2 u) {
++  vec4 h = explHash42(uSeed * 17.0 + 3.0);
++  vec2 a = vec2(cos(h.x * 2.0 * PI), sin(h.x * 2.0 * PI)) * 1.6;
++  vec2 b = vec2(cos(h.y * 2.0 * PI), sin(h.y * 2.0 * PI)) * 1.3;
++  float swirl = 0.5 * (sin(dot(u, a) + h.z * 6.28) + sin(dot(u, b.yx) + h.w * 6.28));
++  float speed = 0.5 * (sin(dot(u, b) + h.w * 6.28) + sin(dot(u, a.yx) + h.z * 6.28));
++  return vec2(swirl * SWIRL * uRandomness, 1.0 + speed * SPEED_VAR * uRandomness);
++}
++
++// The blast map M: where (on screen, blast space) the debris that started at u is after
++// blast time tau.
++// The outward push has two parts: one growing with the distance from the centre (r), and
++// one growing with the "rectangular distance" s (1 on the whole window border), which
++// pushes every border piece out by about the same amount. The second part turns the
++// window's straight edges into a rounded debris cloud (ROUNDNESS blends between them).
++vec2 blastMap(vec2 u, float tau) {
++  float r    = length(u);
++  vec2 a     = abs(u) / gHalf;
++  vec2 a2    = a * a;
++  float s    = pow(dot(a2, a2), 0.25);       // superellipse "rectangular" distance
++  float sig  = s / max(r, 1e-4);
++  vec2 rnd   = randomField(u);
++  float beta = liftBeta();
++  float F    = uBlastForce / pow(maxLiftScale(), beta);  // the lift spreads them already
++  float k    = F * tau * rnd.y *
++            ((1.0 - ROUNDNESS) * (CORE_PUSH + r) + ROUNDNESS * (CORE_PUSH + s) * sig);
++  float c    = cos(rnd.x * tau);
++  float sn   = sin(rnd.x * tau);
++  vec2 pos   = u + k * vec2(c * u.x - sn * u.y, sn * u.x + c * u.y);
++  float pMax = 1.0 + (maxLiftScale() - 1.0) * tau;
++  return pos * pow(liftScale(u, tau), 1.0 - beta) * pow(pMax, beta);
++}
++
++// The inverse of M: where the debris shown at v came from. Newton's method with a
++// numerical Jacobian; M is smooth and nearly radial, so a few steps suffice.
++vec2 blastMapInverse(vec2 v, float tau) {
++  vec2 u = v / (1.0 + uBlastForce * tau * 0.8);
++  const float EPS = 0.002;
++  for (int i = 0; i < 6; ++i) {
++    vec2 m  = blastMap(u, tau);
++    vec2 jx = (blastMap(u + vec2(EPS, 0.0), tau) - m) / EPS;
++    vec2 jy = (blastMap(u + vec2(0.0, EPS), tau) - m) / EPS;
++    float d = jx.x * jy.y - jx.y * jy.x;
++    if (abs(d) < 1e-6) break;
++    vec2 e = v - m;
++    u += vec2(jy.y * e.x - jy.x * e.y, -jx.y * e.x + jx.x * e.y) / d;
++  }
++  return u;
++}
++
++// --------------------------------------------------------------------------------- main
++
++void main() {
++  float progress = uForOpening ? 1.0 - uProgress : uProgress;
++  float tau      = blastTime(progress);
++
++  // The canvas is uActorScale times the window, centred on it. winPx: this fragment in
++  // window pixels.
++  vec2 winUV = (iTexCoord.st - 0.5) * uActorScale + 0.5;
++  vec2 winPx = winUV * uSize;
++
++  // The visible window in pixels, its centre and half diagonal (the blast space unit).
++  vec2 contentPos  = uContentRect.xy * uSize;
++  vec2 contentSize = uContentRect.zw * uSize;
++  vec2 center      = contentPos + 0.5 * contentSize;
++  float radius     = 0.5 * length(contentSize);
++  gHalf            = 0.5 * contentSize / radius;
++
++  // The grid cell size in pixels and the grid's origin (randomly shifted).
++  float cellPx    = max(4.0, uPieceSize * CELL_FACTOR);
++  vec2 gridOrigin = contentPos - explHash42(uSeed).xy * cellPx;
++
++  // Where did the debris over this fragment come from (roughly)? Then search the 3x3
++  // cells around that place.
++  vec2 v      = (winPx - center) / radius;
++  vec2 u0     = blastMapInverse(v, tau);
++  vec2 q0     = (center + u0 * radius - gridOrigin) / cellPx;  // in cells
++  vec2 cell0  = floor(q0);
++
++  vec4 best      = vec4(0.0);
++  float bestZ    = 0.0;
++
++  for (float dy = -1.0; dy <= 1.0; dy += 1.0) {
++    for (float dx = -1.0; dx <= 1.0; dx += 1.0) {
++      vec2 cell  = cell0 + vec2(dx, dy);
++      vec4 split = cellSplit(cell);
++
++      for (float s = 0.0; s < 4.0; s += 1.0) {
++        vec4 rect;
++        if (!subRect(split, s, rect)) continue;
++
++        // The piece's centre in cells, and its random numbers.
++        vec2 pc  = cell + rect.xy + 0.5 * rect.zw;
++        vec4 r1  = explHash42(pc * 7.31 + uSeed * 53.0);
++        vec4 r2  = explHash42(pc * 3.17 + uSeed * 29.0 + 11.0);
++
++        // Its flight: start point jittered (growing with the blast), moved by the blast map,
++        // and grown by its lift towards the viewer (plus a little random extra).
++        vec2 startPx = gridOrigin + pc * cellPx;
++        vec2 jitter  = (r1.xy - 0.5) * 2.0 * JITTER * cellPx * uRandomness * tau;
++        vec2 u       = (startPx + jitter - center) / radius;
++        float scale  = liftScale(u, tau) * (1.0 + 0.2 * uRandomness * (r1.z - 0.5) * tau);
++        float z      = scale;  // bigger = closer to the viewer
++        vec2 posPx   = center + blastMap(u, tau) * radius;
++
++        // Its rotation: spin in the window plane, tumbling around a random axis in the plane.
++        // Unlike the flight, the spinning doesn't slow down (linear in progress).
++        // With weak perspective, the piece's projection is the upper 2x2 block of the 3D
++        // rotation times its scale.
++        float spin   = uSpin * (r1.w - 0.5) * 2.0 * 2.0 * PI * progress;
++        float tumble = uSpin * (r2.x - 0.5) * 2.0 * 1.6 * PI * progress;
++        float axis   = r2.y * 2.0 * PI;
++        vec2 a       = vec2(cos(axis), sin(axis));
++        float ct     = cos(tumble);
++        mat2 tum     = mat2(ct + a.x * a.x * (1.0 - ct), a.x * a.y * (1.0 - ct),
++                            a.x * a.y * (1.0 - ct), ct + a.y * a.y * (1.0 - ct));
++        mat2 rot     = mat2(cos(spin), sin(spin), -sin(spin), cos(spin));
++        mat2 m       = rot * tum * scale;
++        float det    = m[0][0] * m[1][1] - m[0][1] * m[1][0];
++        if (abs(det) < 0.02 * scale * scale) continue;  // seen edge-on
++
++        // This fragment in the piece's own (window) coordinates, relative to its centre.
++        mat2 inv     = mat2(m[1][1], -m[0][1], -m[1][0], m[0][0]) / det;
++        vec2 local   = inv * (winPx - posPx);
++
++        // Quick reject, then check that the point really belongs to this piece's torn shape
++        // and to the visible window.
++        vec2 halfPx = (0.5 * rect.zw + TEAR * 2.0) * cellPx;
++        if (abs(local.x) > halfPx.x || abs(local.y) > halfPx.y) continue;
++
++        vec2 srcPx = startPx + local;
++        vec2 q     = (srcPx - gridOrigin) / cellPx;
++        if (cellOf(q) != cell) continue;
++        if (subPieceOf(q, cell, split) != s) continue;
++        if (any(lessThan(srcPx, contentPos)) || any(greaterThan(srcPx, contentPos + contentSize))) continue;
++
++        // Closest to the viewer wins.
++        if (z <= bestZ) continue;
++
++        vec4 color = getInputColor(srcPx / uSize);
++
++        // Shade the tumbling pieces by how much they face the viewer; their backs darker.
++        float facing = ct;
++        color.rgb *= mix(0.45, 1.0, abs(facing)) * (facing < 0.0 ? 0.75 : 1.0);
++
++        // Fade out near the end, each piece a bit differently.
++        float fadeStart = FADE_START + FADE_SPREAD * r2.z;
++        color.a *= 1.0 - smoothstep(fadeStart, 1.0, progress);
++
++        best  = color;
++        bestZ = z;
++      }
++    }
++  }
++
++  // The window's shadow (outside the visible window) is not torn apart, it just fades
++  // away quickly.
++  vec4 result = vec4(best.rgb * best.a, best.a);  // premultiplied
++  if (all(greaterThanEqual(winUV, vec2(0.0))) && all(lessThanEqual(winUV, vec2(1.0))) &&
++      (any(lessThan(winPx, contentPos)) || any(greaterThan(winPx, contentPos + contentSize)))) {
++    vec4 shadow = getInputColor(winUV);
++    shadow.a *= 1.0 - smoothstep(0.0, 0.15, progress);
++    result += vec4(shadow.rgb * shadow.a, shadow.a) * (1.0 - result.a);
++  }
++
++  // The fireball behind the window, seen through the gaps between the pieces.
++  if (uFireball > 0.5) {
++    float d         = length(winPx - center) / radius;
++    float size      = 0.25 + 1.1 * tau;
++    float glow      = exp(-pow(d / size, 2.0) * 2.5);
++    float intensity = smoothstep(0.0, 0.03, progress) * (1.0 - smoothstep(0.06, 0.5, progress));
++    vec3 fire       = mix(vec3(0.9, 0.2, 0.02), vec3(1.0, 0.75, 0.3), smoothstep(0.2, 0.8, glow));
++    fire            = mix(fire, vec3(1.0, 0.97, 0.85), smoothstep(0.75, 1.0, glow * intensity));
++    float fireA     = clamp(glow * intensity * 1.1, 0.0, 1.0);
++    result += vec4(fire * fireA, fireA) * (1.0 - result.a);
++  }
++
++  // Back to straight alpha.
++  if (result.a > 0.0) result.rgb /= result.a;
++  setOutputColor(result);
++}

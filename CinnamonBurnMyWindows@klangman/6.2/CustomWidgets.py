@@ -1335,8 +1335,8 @@ class EffectSelector(SettingsWidget):
 
 # The Application Specific Rules table. It replaces Cinnamon's stock list (whose cells can't hold a gear) and is
 # edited in place: the Enabled check box, a drop down for each effect and the application name typed into its
-# cell, with Add / Remove / Move buttons below. Each effect cell has a custom settings gear, shown the same way as
-# in the Randomized list (always when custom settings are in use, otherwise only in the cell under the pointer),
+# cell, with Add / Remove / Move / Pick a window buttons below. Each effect cell has a custom settings gear, shown
+# as in the Randomized list (always when custom settings are in use, otherwise only in the cell under the pointer),
 # but not for Randomized or None. The stored rows keep the stock list's fields, so the extension reads them as
 # before. Custom settings belong to a rule through an "id" the rule gets the first time its gear is used, so they
 # survive renaming the application; their scope is "app-<id>-<event>" (see app_rule_scope()).
@@ -1346,6 +1346,13 @@ APP_RULE_EVENTS = ("open", "close", "minimize", "unminimize")
 
 def app_rule_scope(rule_id, event):
    return f"app-{rule_id}-{event}"
+
+def _on_pick_button_clicked(button):
+   # The same D-Bus call that xlet-settings makes for a "button" setting. xlet-settings runs as the main
+   # script and sets "proxy" once it's connected. An extension's instance id is the same as its UUID.
+   proxy = getattr(sys.modules["__main__"], "proxy", None)
+   if proxy:
+      proxy.activateCallback("(sss)", "on_pick_application_window", UUID, UUID)
 
 class AppRulesList(SettingsWidget):
    # Model columns: the row's dict (so unknown fields, like "id", survive), Enabled, the four effects, Application
@@ -1426,7 +1433,18 @@ class AppRulesList(SettingsWidget):
          button.connect("clicked", callback)
          buttons.pack_start(button, False, False, 0)
          self.buttons[name] = button
-      self.pack_start(buttons, False, False, 0)
+
+      # Pick a window, with a small gap to set it apart from the other buttons
+      self.pickButton = Gtk.Button.new_from_icon_name("find-location-symbolic", Gtk.IconSize.BUTTON)
+      self.pickButton.set_label(_("Pick a window to add…"))
+      self.pickButton.set_always_show_image(True)
+      self.pickButton.set_tooltip_text(_("Click this, then click any window to add an entry for its application to this list. Press Esc or right-click to cancel."))
+      self.pickButton.connect("clicked", _on_pick_button_clicked)
+
+      toolbar = Gtk.Box(spacing=12)
+      toolbar.pack_start(buttons, False, False, 0)
+      toolbar.pack_start(self.pickButton, False, False, 0)
+      self.pack_start(toolbar, False, False, 0)
 
       self.listTooltip = info.get("tooltip")
       if self.gears:

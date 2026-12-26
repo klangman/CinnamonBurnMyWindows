@@ -43,7 +43,7 @@
     "app-specific-settings" : {
       "type" : "section",
       "title" : "Application Specific Settings",
-      "keys" : ["app-rules","app-rules-button"]
+      "keys" : ["app-rules"]
     },
 
     "effect-selector-section" : {
@@ -82,7 +82,7 @@
                 "shredder-strips", "shredder-randomness", "shredder-rough-edges", "shredder-animation-time", "shredder-open-sound", "shredder-close-sound", "shredder-reset",
                 "team-rocket-animation-split", "team-rocket-horizontal-sparkle-position", "team-rocket-vertical-sparkle-position", "team-rocket-window-rotation", "team-rocket-sparkle-rot", "team-rocket-sparkle-size", "team-rocket-animation-time", "team-rocket-open-sound", "team-rocket-close-sound", "team-rocket-reset",
                 "trex-scratch-color", "trex-scratch-scale", "trex-scratch-warp", "trex-scratch-count", "trex-animation-time", "trex-scratch-open-sound", "trex-scratch-close-sound", "trex-scratch-reset",
-                "tv-effect-color", "tv-animation-time", "tv-open-sound", "tv-close-sound", "tv-reset",
+                "tv-scaling", "tv-glowing-line", "tv-effect-color", "tv-animation-time", "tv-open-sound", "tv-close-sound", "tv-reset",
                 "tv-glitch-scale", "tv-glitch-strength", "tv-glitch-speed", "tv-glitch-color", "tv-glitch-animation-time", "tv-glitch-open-sound", "tv-glitch-close-sound", "tv-glitch-reset",
                 "venetian-blinds-slats", "venetian-blinds-delay", "venetian-blinds-perspective", "venetian-blinds-pull-up", "venetian-blinds-animation-time", "venetian-blinds-open-sound", "venetian-blinds-close-sound", "venetian-blinds-reset",
                 "wisps-scale", "wisps-color-1", "wisps-color-2", "wisps-color-3", "wisps-animation-time", "wisps-open-sound", "wisps-close-sound", "wisps-reset",
@@ -173,12 +173,6 @@
                    "application": "VirtualBoxVM"
                  }
                ]
-  },
-  "app-rules-button" : {
-    "type" : "button",
-    "description" : "Pick a window to add…",
-    "callback" : "on_pick_application_window",
-    "tooltip" : "Click this, then click any window to add an entry for its application to the list above. Press Esc or right-click to cancel."
   },
 
   "random-include" : {
@@ -2911,6 +2905,27 @@
   },
 
 
+  "tv-scaling": {
+     "type" : "custom",
+     "file" : "CustomWidgets.py",
+     "widget" : "CompactScale",
+     "description" : "Scaling",
+     "min" : 0.01,
+     "max" : 1.0,
+     "step" : 0.01,
+     "dependency" : "effect-selector=18",
+     "tooltip" : "The window is squished vertically to this fraction of its height.",
+     "default": 0.5
+  },
+
+  "tv-glowing-line": {
+     "type" : "switch",
+     "description": "Glowing Line",
+     "tooltip": "The window collapses to a glowing line and then to a dot, like on an old CRT screen.",
+     "dependency" : "effect-selector=18",
+     "default": false
+  },
+
   "tv-effect-color": {
      "type": "colorchooser",
      "description" : "Color",
@@ -2936,7 +2951,7 @@
      "widget" : "ResetToDefault",
      "description" : "Reset to default",
      "dependency" : "effect-selector=18",
-     "keys" : ["tv-effect-color", "tv-animation-time"]
+     "keys" : ["tv-scaling", "tv-glowing-line", "tv-effect-color", "tv-animation-time"]
   },
   
   "tv-open-sound" : {

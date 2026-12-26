@@ -64,13 +64,20 @@ var Effect = class Effect {
   constructor() {
     this.shaderFactory = new ShaderFactory(Effect.getNick(), (shader) => {
       // Store uniform locations of newly created shaders.
-      shader._uColor = shader.get_uniform_location('uColor');
+      shader._uColor       = shader.get_uniform_location('uColor');
+      shader._uScaling     = shader.get_uniform_location('uScaling');
+      shader._uGlowingLine = shader.get_uniform_location('uGlowingLine');
+      shader._uUiScale     = shader.get_uniform_location('uUiScale');
 
       // Write all uniform values at the start of each animation.
-      shader.connect('begin-animation', (shader, settings) => {
+      shader.connect('begin-animation', (shader, settings, forOpening, testMode, actor) => {
         const c = Clutter.Color.from_string(settings.getValue('tv-effect-color'))[1];
-        shader.set_uniform_float(
-          shader._uColor, 4, [c.red / 255, c.green / 255, c.blue / 255, c.alpha / 255]);
+        // clang-format off
+        shader.set_uniform_float(shader._uColor,       4, [c.red / 255, c.green / 255, c.blue / 255, c.alpha / 255]);
+        shader.set_uniform_float(shader._uScaling,     1, [settings.getValue('tv-scaling')]);
+        shader.set_uniform_float(shader._uGlowingLine, 1, [settings.getValue('tv-glowing-line') ? 1 : 0]);
+        shader.set_uniform_float(shader._uUiScale,     1, [shader.getUiScale(actor)]);
+        // clang-format on
       });
     });
   }
@@ -102,6 +109,8 @@ var Effect = class Effect {
   // binds all user interface elements to the respective settings keys of the profile.
   static bindPreferences(dialog) {
     dialog.bindAdjustment('tv-animation-time');
+    dialog.bindAdjustment('tv-scaling');
+    dialog.bindSwitch('tv-glowing-line');
     dialog.bindColorButton('tv-effect-color');
   }
 

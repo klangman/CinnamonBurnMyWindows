@@ -158,7 +158,8 @@ const UUID = "CinnamonBurnMyWindows@klangman";
 
 // Effects that need extra canvas (getActorScale() other than (1,1)) get it from an unscaled
 // canvas holding a 1:1 clone of the window, instead of scaling the window itself. Scaling the
-// window caused a visible jump at the end of the animation on Cinnamon
+// window caused a visible jump at the end of the animation on Cinnamon. Wayland windows use the
+// canvas for every shader effect, see _setupEffect().
 const USE_UNSCALED_CANVAS  = true;        // false = old behaviour: scale the window actor
 const CANVAS_BEHIND_MARGIN = 64;          // px around the window covered by the behind layer
 // How Clutter splits the 3px offscreen-texture padding: see TEX_PADDING in LayeredEffect.js.
@@ -947,7 +948,20 @@ class BurnMyWindows {
     // the shadow-inflated paint volume or the texture padding to throw off. getInputColor()
     // maps the shader's usual 0..1 window coordinates onto the window's real place in the
     // texture via uInputRect (updated every frame, see below beginAnimation()).
-    const useCanvas = !layered && USE_UNSCALED_CANVAS && (actorScale.x !== 1.0 || actorScale.y !== 1.0);
+    //
+    // Wayland windows always use the canvas, even without extra space. A shader attached to the
+    // window actor itself gets a texture the size of the actor's paint volume, which on Wayland
+    // includes all of the actor's children. Another extension can add a much larger one: Blur
+    // Cinnamon puts a stage-sized background (clipped, but Clutter still counts its full size) in
+    // the actors of blurred windows, and the effect was then drawn over the full screen. The
+    // canvas is clipped to its allocation, so its size doesn't depend on what's in the window.
+    // X11 window actors only count the window and its shadow, so they keep the shader on the
+    // window: Muffin draws that shadow outside the actor, where the canvas would cut it off.
+    // Magic Lamp isn't a Shader but deforms the window actor itself, far outside of a canvas.
+    const isShader  = effect.shaderFactory instanceof ShaderFactoryModule.ShaderFactory;
+    const isWayland = actor.meta_window.get_client_type() === Meta.WindowClientType.WAYLAND;
+    const useCanvas = !layered && USE_UNSCALED_CANVAS &&
+      (actorScale.x !== 1.0 || actorScale.y !== 1.0 || (isWayland && isShader));
     let canvas = null, canvasClone = null, behindLayer = null, aboveLayer = null;
     let syncCanvas = null;  // set below when useCanvas; called once a frame
 

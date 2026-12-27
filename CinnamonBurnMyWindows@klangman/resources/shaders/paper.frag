@@ -19,6 +19,7 @@
 // frame of the simulation:
 //   uUvTexture:    which point of the sheet is visible (11 bits for x, 11 bits for y).
 //                  Sampled with nearest filtering, as the bits must not be interpolated.
+//                  It's empty where only the back is visible. This has to be lossless.
 //   uLightTexture: r: brightness, g: distance to the silhouette, b: distance to the border
 //                  between the front (positive) and the back of the sheet.
 //                  Below these tiles, there is a row of smaller ones with the brightness for
@@ -194,7 +195,8 @@ void main() {
       linear    = pow(clamp(linear, 0.0, 1.0), vec3(1.0 / 2.2));
       color.rgb = mix(color.rgb, linear, lit);
 
-      color.a *= alpha * (a.z > 0.0 ? 1.0 : 0.0);
+      // No sheet position is stored where only the back of the paper is visible.
+      color.a = a.z > 0.0 ? color.a * alpha : alpha * (1.0 - front);
       oColor = alphaOver(oColor, color);
     }
   }

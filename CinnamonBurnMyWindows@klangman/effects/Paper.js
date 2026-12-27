@@ -44,7 +44,7 @@ function _(text) {
 // tossed up a bit and falls off the bottom of the screen. Opening plays it backwards.  //
 //                                                                                      //
 // The crumpling is a simulation which has been baked into two images (paper-uv.png and //
-// paper-light.png), see resources/shaders/paper.frag. It's mirrored at random, so there//
+// paper-light.jpg), see resources/shaders/paper.frag. It's mirrored at random, so there//
 // are four different looks.                                                            //
 //                                                                                      //
 // This effect needs GLSLEffect.get_pipeline() (Cinnamon 6.7.6+) to use the images.     //
@@ -130,7 +130,7 @@ var Effect = class Effect {
     this.shaderFactory = new ShaderFactory(Effect.getNick(), (shader) => {
       if (!this._uvTexture) {
         this._uvTexture    = loadTexture('paper-uv.png');
-        this._lightTexture = loadTexture('paper-light.png');
+        this._lightTexture = loadTexture('paper-light.jpg');
       }
 
       // Store uniform locations of newly created shaders.

@@ -36,6 +36,7 @@ const Morph = Me.imports.effects.Morph;
 const Matrix = Me.imports.effects.Matrix;
 const Mushroom = Me.imports.effects.Mushroom;
 const PaintBrush = Me.imports.effects.PaintBrush;
+const Paper = Me.imports.effects.Paper;
 const Pixelate = Me.imports.effects.Pixelate;
 const PixelWheel = Me.imports.effects.PixelWheel;
 const PixelWipe = Me.imports.effects.PixelWipe;
@@ -70,7 +71,7 @@ const SHARED_MODULES = {
 for (const mod of [ShaderFactoryModule, RaiseEffect, AperturePanels, Apparition,
                    AuraGlow, BrokenGlass, Doom, EnergizeA, EnergizeB, Fire, Focus,
                    Glide, Glitch, Hexagon, Incinerate, MagicLamp, Materialize, Morph,
-                   Matrix, Mushroom, PaintBrush, Pixelate, PixelWheel, PixelWipe,
+                   Matrix, Mushroom, PaintBrush, Paper, Pixelate, PixelWheel, PixelWipe,
                    Portal, RGBWarp, Shredder, SnapOfDisintegration, TeamRocket,
                    TRexAttack, TVEffect, TVGlitch, VenetianBlinds, Wisps, Wormhole]) {
   mod.setModules(SHARED_MODULES);
@@ -112,6 +113,7 @@ const Effect = {
   Morph:       {idx: 29, name: "Morph"},
   Mushroom:    {idx: 25, name: "Mushroom"},
   PaintBrush:  {idx: 11, name: "Paint Brush"},
+  Paper:       {idx: 33, name: "Paper"},
   Pixelate:    {idx: 12, name: "Pixelate"},
   PixelWheel:  {idx: 13, name: "Pixel Wheel"},
   PixelWipe:   {idx: 14, name: "Pixel Wipe"},
@@ -267,6 +269,7 @@ class BurnMyWindows {
          new Materialize.Effect(),
          new Shredder.Effect(),
          new VenetianBlinds.Effect(),
+         new Paper.Effect(),
       ];
 
       // We will use extensionThis to refer to the extension inside the patched methods.

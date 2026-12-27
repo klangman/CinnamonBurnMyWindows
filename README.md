@@ -56,6 +56,7 @@ Before Cinnamon 6.7.6 there was a missing API preventing these effect for workin
 - Broken Glass
 - Matrix
 - PaintBrush
+- Paper  (new)
 - Snap Of Disintegration
 - TRex Attack
 

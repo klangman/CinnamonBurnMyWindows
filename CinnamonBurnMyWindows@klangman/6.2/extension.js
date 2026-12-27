@@ -35,6 +35,7 @@ const Morph = require('./effects/Morph.js');
 //const Matrix = require('./effects/Matrix.js');
 const Mushroom = require('./effects/Mushroom.js');
 //const PaintBrush = require('./effects/PaintBrush.js');
+//const Paper = require('./effects/Paper.js');
 const Pixelate = require('./effects/Pixelate.js');
 const PixelWheel = require('./effects/PixelWheel.js');
 const PixelWipe = require('./effects/PixelWipe.js');
@@ -110,6 +111,7 @@ const Effect = {
   Morph:       {idx: 29, name: "Morph"},
   Mushroom:    {idx: 25, name: "Mushroom"},
   //PaintBrush:  {idx: 11, name: "Paint Brush"},
+  //Paper:       {idx: 33, name: "Paper"},
   Pixelate:    {idx: 12, name: "Pixelate"},
   PixelWheel:  {idx: 13, name: "Pixel Wheel"},
   PixelWipe:   {idx: 14, name: "Pixel Wipe"},
@@ -265,6 +267,7 @@ class BurnMyWindows {
          new Materialize.Effect(),
          new Shredder.Effect(),
          new VenetianBlinds.Effect(),
+         null, //new Paper.Effect(),
       ];
 
       // We will use extensionThis to refer to the extension inside the patched methods.

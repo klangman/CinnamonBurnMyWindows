@@ -216,10 +216,14 @@ class AbstractCommonMagicLampEffect extends Clutter.DeformEffect {
       this.EPSILON = 40;
 
       this.isMinimizeEffect = false;
-      this.newFrameEvent = null;
-      this.completedEvent = null;
+      this._running = false;
 
-      this.timerId = null;
+      // Drives the animation. It has the same name and works the same way as in Shader.js since
+      // extension.js connects to it as well (to follow changes of the window's buffer).
+      this._timeline = new Clutter.Timeline();
+      this._timeline.connect('new-frame', this.on_tick_elapsed.bind(this));
+      // Emitted when the animation finished and when it was interrupted.
+      this._timeline.connect('stopped', () => this.endAnimation());
 
       this.monitor = {x: 0, y: 0, width: 0, height: 0};
       this.iconMonitor = {x: 0, y: 0, width: 0, height: 0};
@@ -250,9 +254,12 @@ class AbstractCommonMagicLampEffect extends Clutter.DeformEffect {
       this.initialized = false;
    }
 
-   destroy_actor(actor) {}
-
    on_tick_elapsed(timer, msecs) {}
+
+   _updateWindowGeometry() {
+      [this.window.x, this.window.y] = [this.actor.get_x() - this.monitor.x, this.actor.get_y() - this.monitor.y];
+      [this.window.width, this.window.height] = this.actor.get_size();
+   }
 
    vfunc_set_actor(actor) {
       super.vfunc_set_actor(actor);
@@ -266,8 +273,7 @@ class AbstractCommonMagicLampEffect extends Clutter.DeformEffect {
 
       this.monitor = Main.layoutManager.monitors[actor.meta_window.get_monitor()];
 
-      [this.window.x, this.window.y] = [this.actor.get_x() - this.monitor.x, this.actor.get_y() - this.monitor.y];
-      [this.window.width, this.window.height] = actor.get_size();
+      this._updateWindowGeometry();
 
       if (!this.icon || (this.icon.x == 0 && this.icon.y == 0 && this.icon.width == 0 && this.icon.height == 0)) {
          this.icon.x = this.monitor.x + this.monitor.width / 2;
@@ -319,32 +325,49 @@ class AbstractCommonMagicLampEffect extends Clutter.DeformEffect {
       }
    }
 
-   destroy() {
-      if (this.timerId) {
-         if (this.newFrameEvent) {
-            this.timerId.disconnect(this.newFrameEvent);
-            this.newFrameEvent = null;
-         }
-         if (this.completedEvent) {
-            this.timerId.disconnect(this.completedEvent);
-            this.completedEvent = null;
-         }
-         this.timerId = null;
+   // Starts the timeline, called at the end of beginAnimation()
+   _startAnimation(actor) {
+      if (this._timeline.set_actor) {
+         this._timeline.set_actor(actor);
+      }
+      this._timeline.set_duration(Math.round(this.DURATION + (this.monitor.width * this.monitor.height) / (this.window.width * this.window.height)));
+      this._running = true;
+      this._timeline.start();
+      // Make sure that no fullscreen window is drawn over our animations.
+      Meta.disable_unredirect_for_display(global.display);
+      global.begin_work();
+   }
+
+   // This will stop any running animation and emit the end-animation signal.
+   endAnimation() {
+      // This will call endAnimation() again, so we can return for now.
+      if (this._timeline.is_playing()) {
+         this._timeline.stop();
+         return;
       }
 
-      let actor = this.get_actor();
-      if (actor) {
-         if (this.paintEvent) {
-            actor.disconnect(this.paintEvent);
-            this.paintEvent = null;
-         }
-
-         this.destroy_actor(actor);
+      // Only undo what _startAnimation() did once per animation
+      if (!this._running) {
+         return;
       }
+      this._running = false;
+      this.initialized = false;
+
+      // Restore unredirecting behavior for fullscreen windows.
+      Meta.enable_unredirect_for_display(global.display);
+      global.end_work();
+
+      this.emit('end-animation');
    }
 
    vfunc_deform_vertex(w, h, v) {
       if (this.initialized) {
+         // While the window appears, extension.js keeps moving / resizing the actor to match the
+         // window's buffer. Pick that up once per frame, at the first vertex of the mesh.
+         if (!this.isMinimizeEffect && v.tx === 0 && v.ty === 0) {
+            this._updateWindowGeometry();
+         }
+
          let propX = w / this.window.width;
          let propY = h / this.window.height;
 
@@ -459,28 +482,7 @@ class MagicLampMinimizeEffect extends AbstractCommonMagicLampEffect {
       this.set_n_tiles(this.X_TILES, this.Y_TILES);
       this.k = 0;
       this.j = 0;
-      this.timerId = new Clutter.Timeline({ duration: this.DURATION + (this.monitor.width * this.monitor.height) / (this.window.width * this.window.height) });
-      this.newFrameEvent = this.timerId.connect('new-frame', this.on_tick_elapsed.bind(this));
-      this.completedEvent = this.timerId.connect('completed', this.destroy.bind(this));
-      this.timerId.start();
-      // Make sure that no fullscreen window is drawn over our animations.
-      Meta.disable_unredirect_for_display(global.display);
-      global.begin_work();
-   }
-
-   // This will stop any running animation and emit the end-animation signal.
-   endAnimation() {
-      // This will call endAnimation() again, so we can return for now.
-      if (this.timerId.is_playing()) {
-        this.timerId.stop();
-        return;
-      }
-
-      // Restore unredirecting behavior for fullscreen windows.
-      Meta.enable_unredirect_for_display(global.display);
-      global.end_work();
-
-      this.emit('end-animation');
+      this._startAnimation(actor);
    }
 
    // This can be called to mark this instance to be re-usable.
@@ -488,14 +490,10 @@ class MagicLampMinimizeEffect extends AbstractCommonMagicLampEffect {
       this.factory._freeMinimizeEffects.push(this);
    }
 
-   destroy_actor(actor) {
-      this.initialized = false;
-      this.emit('end-animation');
-   }
-
    on_tick_elapsed(timer, msecs) {
       if (Main.overview.visible) {
-          this.destroy();
+         this.endAnimation();
+         return;
       }
 
       this.progress = timer.get_progress();
@@ -548,28 +546,7 @@ class MagicLampUnminimizeEffect extends AbstractCommonMagicLampEffect {
       this.set_n_tiles(this.X_TILES, this.Y_TILES);
       this.k = 1;
       this.j = 1;
-      this.timerId = new Clutter.Timeline({ duration: this.DURATION + (this.monitor.width * this.monitor.height) / (this.window.width * this.window.height) });
-      this.newFrameEvent = this.timerId.connect('new-frame', this.on_tick_elapsed.bind(this));
-      this.completedEvent = this.timerId.connect('completed', this.destroy.bind(this));
-      this.timerId.start();
-      // Make sure that no fullscreen window is drawn over our animations.
-      Meta.disable_unredirect_for_display(global.display);
-      global.begin_work();
-   }
-
-   // This will stop any running animation and emit the end-animation signal.
-   endAnimation() {
-      // This will call endAnimation() again, so we can return for now.
-      if (this.timerId.is_playing()) {
-        this.timerId.stop();
-        return;
-      }
-
-      // Restore unredirecting behavior for fullscreen windows.
-      Meta.enable_unredirect_for_display(global.display);
-      global.end_work();
-
-      this.emit('end-animation');
+      this._startAnimation(actor);
    }
 
     // This can be called to mark this instance to be re-usable.
@@ -577,14 +554,10 @@ class MagicLampUnminimizeEffect extends AbstractCommonMagicLampEffect {
        this.factory._freeUnminimizeEffects.push(this);
     }
 
-   destroy_actor(actor) {
-      this.initialized = false;
-      this.emit('end-animation');
-   }
-
    on_tick_elapsed(timer, msecs) {
       if (Main.overview.visible) {
-         this.destroy();
+         this.endAnimation();
+         return;
       }
 
       this.progress = timer.get_progress();

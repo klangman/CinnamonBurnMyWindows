@@ -17,9 +17,9 @@
 // The modules this file needs are handed in by extension.js through setModules(): the
 // file is shared by the Cinnamon 6.2 code (old module loader) and the 6.7.6+ code
 // (native importer), so it doesn't import them itself.
-let ShaderFactory = null;
+let ShaderFactory = null, ShouldAnimateManager = null, getIcon = null;
 function setModules(modules) {
-  ({ShaderFactory} = modules);
+  ({ShaderFactory, ShouldAnimateManager, getIcon} = modules);
 }
 const Clutter = imports.gi.Clutter;
 const Cogl = imports.gi.Cogl;
@@ -42,6 +42,8 @@ function _(text) {
 //////////////////////////////////////////////////////////////////////////////////////////
 // Paper: the window is a sheet of paper which gets crumpled into a ball. The ball is   //
 // tossed up a bit and falls off the bottom of the screen. Opening plays it backwards.  //
+// If the window is minimized, the ball is tossed to the window's button in the panel   //
+// instead, and it comes back from there.                                               //
 //                                                                                      //
 // The crumpling is a simulation which has been baked into two images (paper-uv.png and //
 // paper-light.jpg), see resources/shaders/paper.frag. It's mirrored at random, so there//
@@ -55,12 +57,20 @@ const CRUMPLE_END = 0.62;  // The ball is finished ...
 const FALL_START  = 0.70;  // ... and starts to fall.
 
 const BALL_RADIUS = 0.36;  // Upper bound of the ball's size (+ shadow), in sheet units.
+const BALL_SIZE   = 0.51;  // Diameter of the ball, in sheet units.
 const FALL_ANGLE  = -1.1;  // How far the ball rotates while falling, in radians.
 
 // How high the ball is tossed before it falls: relative to the ball's size (in sheet
 // units), but never more than this many logical pixels.
 const TOSS_HEIGHT     = 0.07;
 const TOSS_HEIGHT_MAX = 45;
+
+// The same if the ball is tossed to the panel, relative to the distance.
+const ICON_TOSS_HEIGHT     = 0.15;
+const ICON_TOSS_HEIGHT_MAX = 150;
+const ICON_ANGLE           = 1.9;   // How far the ball rotates on its way, in radians.
+const ICON_BALL_SIZE       = 0.8;   // Size of the ball at the panel, relative to the icon.
+const ICON_VANISH          = 0.88;  // When the ball starts to vanish in the icon (0 .. 1).
 
 // The bounding box of the sheet in each baked frame: center x, center y, half width, half
 // height. In sheet units, the flat sheet is 1.6 x 1.0 large.
@@ -117,6 +127,19 @@ function getFrameInActor(actor) {
   return [f.x - actor.x, f.y - actor.y, f.width, f.height];
 }
 
+function isMinimizeEvent(event) {
+  const {Minimize, Unminimize} = ShouldAnimateManager.Events;
+  return event === Minimize || event === Unminimize;
+}
+
+// The position of the ball if it's tossed: it rises by `height`, and has fallen by
+// `distance` (relative to the start, negative if the target is above) once t is 1. This is a
+// single arc with constant gravity.
+function getArc(height, distance, t) {
+  const speed = 2 * (height + Math.sqrt(Math.max(0, height * (height + distance))));
+  return ((distance + speed) * t - speed) * t;
+}
+
 // The effect class can be used to get some metadata (like the effect's name or supported
 // GNOME Shell versions), to initialize the respective page of the settings dialog, as
 // well as to create the actual shader for the effect.
@@ -166,9 +189,20 @@ var Effect = class Effect {
         shader._paperActor   = actor;
         shader._paperOpening = forOpening;
         shader._paperAngle   = FALL_ANGLE * mirror[0];
-        shader._paperToss    = settings.getValue('paper-toss') ?
-          TOSS_HEIGHT_MAX * shader.getUiScale(actor) : 0;
+        shader._paperToss    = TOSS_HEIGHT_MAX * shader.getUiScale(actor);
         shader._paperGeo     = this._getGeometry(actor);
+
+        // The center (in stage coordinates) and size of the window's button in the panel.
+        shader._paperIcon = null;
+        if (isMinimizeEvent(shader._bmwEvent)) {
+          const icon        = getIcon(actor, shader._bmwEvent);
+          shader._paperIcon = {
+            x: icon.x + icon.width / 2,
+            y: icon.y + icon.height / 2,
+            size: Math.max(8, Math.min(icon.width, icon.height)),
+            height: ICON_TOSS_HEIGHT_MAX * shader.getUiScale(actor)
+          };
+        }
       });
 
       shader.connect('update-animation', (shader, progress) => {
@@ -190,6 +224,7 @@ var Effect = class Effect {
       size: [actor.width, actor.height],
       frame: [x, y, w, h],
       ballScale,
+      center: [actor.x + x + w / 2, actor.y + y + h / 2],  // On the stage.
       fall: global.stage.height - (actor.y + y + h / 2) + BALL_RADIUS * ballScale
     };
   }
@@ -219,20 +254,38 @@ var Effect = class Effect {
     const round        = smoothstep(0.1, 0.8, crumple);
     const scale        = [mix(w / 1.6, geo.ballScale, round), mix(h, geo.ballScale, round)];
 
-    // The ball is tossed up a bit and then falls off the screen: a single arc with constant
-    // gravity. The initial speed is chosen so that it rises by `height` and has fallen by
-    // geo.fall in the end. Without a toss, this is a plain fall.
-    const height = Math.min(shader._paperToss, TOSS_HEIGHT * geo.ballScale);
-    const speed  = 2 * (height + Math.sqrt(height * (height + geo.fall)));
-    const drop   = ((geo.fall + speed) * fall - speed) * fall;
-    const center = [x + w / 2, y + h / 2 + drop];
+    const center = [x + w / 2, y + h / 2];
+    let angle    = shader._paperAngle * fall;
+
+    if (shader._paperIcon) {
+      // The ball is tossed to the window's button in the panel and gets as small as it.
+      const icon = shader._paperIcon;
+      const dx   = icon.x - geo.center[0];
+      const dy   = icon.y - geo.center[1];
+
+      // It must neither leave the screen at the top nor miss an icon which is above.
+      const height = Math.max(0, -dy, Math.min(icon.height, geo.center[1],
+                                               ICON_TOSS_HEIGHT * Math.hypot(dx, dy)));
+      center[0] += dx * fall;
+      center[1] += getArc(height, dy, fall);
+      angle = (dx < 0 ? -1 : 1) * ICON_ANGLE * fall;
+
+      const endSize = Math.min(1, ICON_BALL_SIZE * icon.size / (BALL_SIZE * geo.ballScale));
+      const size    = Math.pow(endSize, fall) * (1 - 0.95 * smoothstep(ICON_VANISH, 1, fall));
+      scale[0] *= size;
+      scale[1] *= size;
+    } else {
+      // The ball is tossed up a bit and then falls off the screen.
+      const height = Math.min(shader._paperToss, TOSS_HEIGHT * geo.ballScale);
+      center[1] += getArc(height, geo.fall, fall);
+    }
 
     // clang-format off
     shader.set_uniform_float(shader._uWinSize,    2, geo.size);
     shader.set_uniform_float(shader._uFrameRect,  4, geo.frame);
     shader.set_uniform_float(shader._uCenter,     2, center);
     shader.set_uniform_float(shader._uSheetScale, 2, scale);
-    shader.set_uniform_float(shader._uAngle,      1, [shader._paperAngle * fall]);
+    shader.set_uniform_float(shader._uAngle,      1, [angle]);
     shader.set_uniform_float(shader._uCrumple,    1, [crumple]);
     shader.set_uniform_float(shader._uTileA,      1, [tile]);
     shader.set_uniform_float(shader._uTileB,      1, [tile + 1]);
@@ -286,7 +339,6 @@ var Effect = class Effect {
   static bindPreferences(dialog) {
     dialog.bindAdjustment('paper-animation-time');
     dialog.bindColorButton('paper-back-color');
-    dialog.bindSwitch('paper-toss');
   }
 
   // ---------------------------------------------------------------- API for extension.js
@@ -294,7 +346,21 @@ var Effect = class Effect {
   // The getActorScale() is called from extension.js to adjust the actor's size during the
   // animation. This is useful if the effect requires drawing something beyond the usual
   // bounds of the actor. This only works for GNOME 3.38+.
-  static getActorScale(settings, forOpening, actor) {
+  static getActorScale(settings, forOpening, actor, event) {
+    if (isMinimizeEvent(event)) {
+      // Everything between the window and its button in the panel. The canvas is centered on
+      // the window. The ball may be tossed up to the top of the screen.
+      const icon = getIcon(actor, event);
+      const x    = actor.x + actor.width / 2;
+      const y    = actor.y + actor.height / 2;
+      const dx   = Math.abs(icon.x + icon.width / 2 - x) + icon.width;
+      const dy   = Math.max(Math.abs(icon.y + icon.height / 2 - y) + icon.height, y);
+      return {
+        x: Math.max(1.5, 2 * dx / actor.width),
+        y: Math.max(1.5, 2 * dy / actor.height)
+      };
+    }
+
     // The ball falls off the screen, wherever the window is.
     return {x: 1.5, y: 2.0 * Math.max(1.0, global.stage.height / actor.height)};
   }

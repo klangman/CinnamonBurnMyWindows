@@ -73,7 +73,7 @@
                 "matrix-scale", "matrix-randomness", "matrix-tip-color", "matrix-trail-color", "matrix-overshoot", "matrix-animation-time", "matrix-open-sound", "matrix-close-sound", "matrix-reset",
                 "mushroom-presets", "mushroom-custom-scale-style", "mushroom-custom-spark-count", "mushroom-custom-spark-color", "mushroom-custom-spark-rotation", "mushroom-custom-rays-color", "mushroom-custom-ring-count", "mushroom-custom-ring-rotation", "mushroom-custom-star-count", "mushroom-star-colors", "mushroom-animation-time", "mushroom-open-sound", "mushroom-close-sound", "mushroom-reset",
                 "paint-brush-size", "paint-brush-animation-time", "paint-brush-open-sound", "paint-brush-close-sound", "paint-brush-reset",
-                "paper-back-color", "paper-toss", "paper-animation-time", "paper-open-sound", "paper-close-sound", "paper-reset",
+                "paper-back-color", "paper-animation-time", "paper-open-sound", "paper-close-sound", "paper-reset",
                 "pixelate-noise", "pixelate-pixel-size", "pixelate-animation-time", "pixelate-open-sound", "pixelate-close-sound", "pixelate-reset",
                 "pixel-wheel-spoke-count", "pixel-wheel-pixel-size", "pixel-wheel-animation-time", "pixel-wheel-open-sound", "pixel-wheel-close-sound", "pixel-wheel-reset",
                 "pixel-wipe-pixel-size", "pixel-wipe-animation-time", "pixel-wipe-open-sound", "pixel-wipe-close-sound", "pixel-wipe-reset",
@@ -2241,14 +2241,6 @@
      "default": "rgb(240,236,228)"
   },
 
-  "paper-toss": {
-     "type" : "switch",
-     "description": "Toss The Ball",
-     "tooltip": "The ball is tossed up a bit before it falls off the screen.",
-     "dependency" : "effect-selector=33",
-     "default": true
-  },
-
   "paper-animation-time" : {
      "type" : "custom",
      "file" : "CustomWidgets.py",
@@ -2285,7 +2277,7 @@
      "widget" : "ResetToDefault",
      "description" : "Reset to default",
      "dependency" : "effect-selector=33",
-     "keys" : ["paper-back-color", "paper-toss", "paper-animation-time"]
+     "keys" : ["paper-back-color", "paper-animation-time"]
   },
 
 

@@ -67,6 +67,7 @@ const SHARED_MODULES = {
   Layers:               Layers,
   LayeredEffect:        Layers.LayeredEffect,
   ShouldAnimateManager: ShouldAnimateManager,
+  getIcon:              MagicLamp.getIcon,
 };
 for (const mod of [ShaderFactoryModule, RaiseEffect, AperturePanels, Apparition,
                    AuraGlow, BrokenGlass, Doom, EnergizeA, EnergizeB, Fire, Focus,
@@ -229,8 +230,11 @@ class BurnMyWindows {
       this._syncEffectOptions();
 
       // Get the UPower Display Device which we can use to determine the battery state/percentage
-      this._upClient = new UPowerGlib.Client();
-      this._upDisplayDevice = this._upClient.get_display_device();
+      // Use Client.new(), not "new UPowerGlib.Client()": the latter skips the client's GInitable init,
+      // which crashes Cinnamon when the client is garbage collected after disable(). (issue #18)
+      // Client.new() returns null when the system bus can't be reached.
+      this._upClient = UPowerGlib.Client.new();
+      this._upDisplayDevice = this._upClient ? this._upClient.get_display_device() : null;
 
       // Effects in this array must be ordered by effect number as defined by the setting-schema.json.
       // New effects will be added in alphabetical order in the UI list, but the effect number, and
@@ -731,11 +735,11 @@ class BurnMyWindows {
     let metaWindow = actor.meta_window;
     let windowType = metaWindow.get_window_type();
     let power = ( this._settings.getValue("power-onbattery") === true &&
-                  this._upDisplayDevice.state === UPowerGlib.DeviceState.DISCHARGING &&
+                  this._upDisplayDevice?.state === UPowerGlib.DeviceState.DISCHARGING &&
                   this._upDisplayDevice.percentage < this._settings.getValue("power-percent") );
     let dialog = ( ((!power && this._settings.getValue("dialog-special")) || (power && this._settings.getValue("power-dialog-special"))) &&
                    (windowType === Meta.WindowType.DIALOG || windowType === Meta.WindowType.MODAL_DIALOG));
-    let appRule = (!dialog) ? this.getAppRule(metaWindow, power) : null;
+    let appRule = (!dialog) ? this.getAppRule(metaWindow, power, event) : null;
 
     //log( `Battery state: ${this._upDisplayDevice.state}  ${this._upDisplayDevice.percentage}%` );
 
@@ -888,15 +892,7 @@ class BurnMyWindows {
   }
 
   // Get the application specific rules for the given metaWindow
-  getAppRule(metaWindow, power) {
-    let app = this._windowTracker.get_window_app(metaWindow);
-    if (!app) {
-      app = this._windowTracker.get_app_from_pid(metaWindow.get_pid());
-    }
-    let appID = null;
-    if (app && !app.is_window_backed()) {
-      appID = app.get_id();
-    }
+  getAppRule(metaWindow, power, event) {
     let wmClass = metaWindow.get_wm_class();
     // If the window is the BMW test program (aka the "effect preview window") then unconditionally use the current "Effect Selector" effect
     if (wmClass == "CinnamonBurnMyWindowsTest.py") {
@@ -907,6 +903,22 @@ class BurnMyWindows {
     if (power) return(null);
     // Look for application specific rules to use
     let appRules = this._settings.getValue("app-rules");
+    // Don't look up the application unless there is a rule that could use it
+    if (!appRules.some(rule => rule.enabled)) return(null);
+    let app = this._windowTracker.get_window_app(metaWindow);
+    // Don't use get_app_from_pid() for a closing window. It makes Cinnamon sort the application's
+    // windows, which can crash Muffin 6.8.9 and older on Wayland when a parent window is already
+    // gone (issue #18, linuxmint/muffin#942). Use the ID found by an earlier event instead.
+    if (!app && event !== ShouldAnimateManager.Events.DestroyWindow) {
+      app = this._windowTracker.get_app_from_pid(metaWindow.get_pid());
+    }
+    let appID = null;
+    if (app) {
+      appID = (!app.is_window_backed()) ? app.get_id() : null;
+      metaWindow._bmwAppID = appID;
+    } else if (metaWindow._bmwAppID) {
+      appID = metaWindow._bmwAppID;
+    }
     for( let i=0 ; i < appRules.length ; i++ ) {
       if (appRules[i].enabled && ((appID && appRules[i].application == appID) || (appRules[i].application == wmClass))) {
         if ((appRules[i].minimize && appRules[i].minimize !== Effect.None.idx) || (appRules[i].unminimize && appRules[i].unminimize !== Effect.None.idx)) {
@@ -941,7 +953,7 @@ class BurnMyWindows {
     // windows are faded in / out scaled up / down slightly by GNOME Shell. Here, we tweak
     // the transitions so that nothing changes. The window stays opaque and is scaled to
     // actorScale.
-    const actorScale = effect.constructor.getActorScale(profile, forOpening, actor);
+    const actorScale = effect.constructor.getActorScale(profile, forOpening, actor, event);
 
     // Effects that draw on more than just the window (e.g. Aperture Panels) build their own
     // actors in createLayers() (below), instead of using the canvas or scaling.
@@ -1093,7 +1105,7 @@ class BurnMyWindows {
     }
 
     // Now add a cool shader to our window actor (or its clone container)!
-    const shader = effect.shaderFactory.getShader(event, this._settings);
+    const shader = effect.shaderFactory.getShader(event, profile);
 
     // To make things deterministic during testing, we set the effect duration to 8
     // seconds.
@@ -1180,6 +1192,9 @@ class BurnMyWindows {
     // (native width/height, meta_window frame rect), which must stay native. How much
     // extra canvas the shader has to work with is communicated separately via the
     // uActorScale-style uniform each effect's own begin-animation handler sets.
+
+    // Effects which treat minimizing differently from closing (e.g. Paper) need the event.
+    shader._bmwEvent = event;
     shader.beginAnimation(profile, forOpening, testMode, duration, actor);
 
     // Once a frame, from the animation's timeline (before layout and painting, so actors can
@@ -1294,7 +1309,7 @@ class BurnMyWindows {
   // Power tab's effects are used then.
   _onLowPower() {
     return this._settings.getValue("power-onbattery") === true &&
-           this._upDisplayDevice.state === UPowerGlib.DeviceState.DISCHARGING &&
+           this._upDisplayDevice?.state === UPowerGlib.DeviceState.DISCHARGING &&
            this._upDisplayDevice.percentage < this._settings.getValue("power-percent");
   }
 
